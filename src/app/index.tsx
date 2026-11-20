@@ -29,6 +29,7 @@ import {
 } from '@/lib/social-client';
 import { AreaViewOverlay } from '@/features/map/area-view/area-view-overlay';
 import { gridFromScoredPoints } from '@/features/map/focus-zones/crowd-grid';
+import { venueCrowdPoints } from '@/features/map/focus-zones/venue-crowd-points';
 import { generateDemoCrowdField } from '@/features/map/focus-zones/demo-crowd-field';
 import { FocusZoneLayer } from '@/features/map/focus-zones/focus-zone-layer';
 import { gatheringKindLabel } from '@/features/map/focus-zones/gathering-kind';
@@ -269,6 +270,8 @@ const DEMO_CROWD_HOUR_OVERRIDE = (() => {
   return process.env.EXPO_PUBLIC_DEMO_CROWD_HOUR && Number.isFinite(value) ? value : undefined;
 })();
 const DEMO_CROWD_REFRESH_MS = 5 * 60 * 1000;
+// Aggregate cells this far outside the view (~1 km) still reach into it.
+const AREA_CELL_VIEW_MARGIN_DEGREES = 0.01;
 // Focus-zone name tags appear only once the map is zoomed in on a few districts.
 const FOCUS_TAG_MAX_LATITUDE_DELTA = 0.04;
 // Zoomed-in focus zones are computed for the visible area plus this margin,
@@ -1113,22 +1116,49 @@ export function LiveCityMapScreen({
     [demoClock, showHeatmap, focusDetailLevel, focusSouth, focusNorth, focusWest, focusEast],
   );
 
+  // Venues with a crowd value (BestTime) feed the map field as point sources.
+  // Closer than city level only the visible tiles are computed.
+  const venuesForField = useMemo(() => places.filter((place) =>
+    place.crowdScore !== null &&
+    place.crowdDataState !== 'unavailable' &&
+    (selectedCategory === 'all' || place.category === selectedCategory) &&
+    (focusDetailLevel === 'city' || (
+      place.latitude >= focusSouth && place.latitude <= focusNorth &&
+      place.longitude >= focusWest && place.longitude <= focusEast
+    ))), [places, selectedCategory, focusDetailLevel, focusSouth, focusNorth, focusWest, focusEast]);
+
   const focusZones = useMemo(() => {
     if (!showHeatmap) return EMPTY_FOCUS_ZONES;
-    // Real aggregates are ~400 m cells: finer detail would add nothing, so they
-    // always use the city level.
-    const grid = demoCrowdField?.grid ?? gridFromScoredPoints(areaHeatCells);
+    // Real aggregates are ~400 m cells: alone, finer detail would add nothing,
+    // so they use the city level. Nearby venues add up into islands and follow
+    // the zoom detail; then only aggregates near the view are kept.
+    const venuePoints = demoCrowdField ? [] : venueCrowdPoints(venuesForField);
+    const useZoomDetail = Boolean(demoCrowdField) || venuePoints.length > 0;
+    const detail = useZoomDetail ? FOCUS_DETAIL[focusDetailLevel] : FOCUS_DETAIL.city;
+    const nearView = (cell: AreaHeatCell) => focusDetailLevel === 'city' || (
+      cell.latitude >= focusSouth - AREA_CELL_VIEW_MARGIN_DEGREES &&
+      cell.latitude <= focusNorth + AREA_CELL_VIEW_MARGIN_DEGREES &&
+      cell.longitude >= focusWest - AREA_CELL_VIEW_MARGIN_DEGREES &&
+      cell.longitude <= focusEast + AREA_CELL_VIEW_MARGIN_DEGREES
+    );
+    const grid = demoCrowdField?.grid ?? gridFromScoredPoints(
+      [...(useZoomDetail ? areaHeatCells.filter(nearView) : areaHeatCells), ...venuePoints],
+      detail.cellSizeMeters,
+    );
     if (!grid) return EMPTY_FOCUS_ZONES;
     // Real aggregates carry no activity split yet: the type filter applies to
     // sources that provide per-activity layers (today only the simulation).
     const activity = selectedCategory !== 'all' && grid.layers ? selectedCategory : null;
     return buildFocusZones(grid, {
       activity,
-      detail: demoCrowdField ? FOCUS_DETAIL[focusDetailLevel] : FOCUS_DETAIL.city,
+      detail,
       localHour: demoCrowdField?.localHour,
       sunsetHour: demoCrowdField?.sunsetHour,
     });
-  }, [showHeatmap, demoCrowdField, areaHeatCells, selectedCategory, focusDetailLevel]);
+  }, [
+    showHeatmap, demoCrowdField, areaHeatCells, venuesForField, selectedCategory, focusDetailLevel,
+    focusSouth, focusNorth, focusWest, focusEast,
+  ]);
 
   const showFocusTags = mapRegion.latitudeDelta <= FOCUS_TAG_MAX_LATITUDE_DELTA;
   const focusZoneCount = focusZones.peaks.filter((peak) => peak.isPrimary).length;
