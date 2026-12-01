@@ -3,8 +3,19 @@ import {
   cellLongitude,
   createEmptyGrid,
   gridFromScoredPoints,
+  saturatedVenueSum,
+  VENUE_SUM_SATURATION,
   type CrowdGrid,
 } from "../src/features/map/focus-zones/crowd-grid.ts";
+import {
+  VENUE_RADIUS_MAX_METERS,
+  VENUE_RADIUS_MIN_METERS,
+  VENUE_VALUE_MAX_AGE_MINUTES,
+  isVenueValueCurrent,
+  mergeCloseVenuePoints,
+  venueCrowdPoints,
+  venueFocusDetail,
+} from "../src/features/map/focus-zones/venue-crowd-points.ts";
 import { generateDemoCrowdField } from "../src/features/map/focus-zones/demo-crowd-field.ts";
 import {
   buildFocusZones,
@@ -281,4 +292,86 @@ Deno.test("demo field: aperitivo crowds stay, shopping streets flow", () => {
     viaTorino?.kind === "flow",
     `the shopping street is a flow, got ${centre.peaks.map((peak) => `${peak.name}:${peak.kind}`).join(", ")}`,
   );
+});
+
+Deno.test("nearby venues add up instead of keeping the busiest", () => {
+  // Red Café and Eppol Pie, via Lecco: ~45 m apart.
+  const red = { latitude: 45.47659, longitude: 9.20385, crowdScore: 60 };
+  const pie = { latitude: 45.47617, longitude: 9.20373, crowdScore: 60 };
+  const peak = (grid: CrowdGrid) => Math.max(...grid.values);
+  const alone = gridFromScoredPoints(venueCrowdPoints([red]), 10)!;
+  const together = gridFromScoredPoints(venueCrowdPoints([red, pie]), 10)!;
+  assert(peak(together) > peak(alone) + 10, `two venues are busier than one (${peak(alone)} -> ${peak(together)})`);
+  const crowded = gridFromScoredPoints(venueCrowdPoints(Array.from({ length: 12 }, () => ({ ...red, crowdScore: 100 }))), 10)!;
+  assert(peak(crowded) <= 100, "the sum saturates below 100");
+});
+
+Deno.test("density cells still keep the max", () => {
+  const point = { latitude: 45.4527, longitude: 9.1791, score: 60, radius: 200 };
+  const one = gridFromScoredPoints([point])!;
+  const two = gridFromScoredPoints([point, { ...point }])!;
+  assert(Math.max(...two.values) === Math.max(...one.values), "overlapping density cells do not add up");
+});
+
+Deno.test("saturated venue sum", () => {
+  assert(saturatedVenueSum(0) === 0 && saturatedVenueSum(-5) === 0, "nothing in, nothing out");
+  assert(Math.abs(saturatedVenueSum(VENUE_SUM_SATURATION) - 63.2) < 0.1, "saturation constant gives ~63");
+  assert(saturatedVenueSum(1000) < 100, "never reaches 100");
+});
+
+Deno.test("venues without a score are skipped and size sets the spread", () => {
+  const points = venueCrowdPoints([
+    { latitude: 45.476, longitude: 9.204, crowdScore: null },
+    { latitude: 45.476, longitude: 9.204, crowdScore: 0 },
+    { latitude: 45.476, longitude: 9.204, crowdScore: 140, sizeWeight: 1 },
+    { latitude: 45.476, longitude: 9.204, crowdScore: 50, sizeWeight: 0 },
+    { latitude: 45.476, longitude: 9.204, crowdScore: 50 },
+  ]);
+  assert(points.length === 3, "null and zero scores dropped");
+  assert(points[0].score === 100 && points[0].radius === VENUE_RADIUS_MAX_METERS, "big venue, score capped");
+  assert(points[1].radius === VENUE_RADIUS_MIN_METERS, "small venue");
+  assert(points[2].radius === 55 && points.every((point) => point.kind === "venue"), "unknown size is medium");
+});
+
+Deno.test("a lone busy venue keeps its own value and makes a zone", () => {
+  // Magutt at 75 alone: the saturated sum alone would show ~66, then less after smoothing.
+  const magutt = { latitude: 45.47434, longitude: 9.20968, crowdScore: 75 };
+  const detail = venueFocusDetail(FOCUS_DETAIL.street);
+  const grid = gridFromScoredPoints(mergeCloseVenuePoints(venueCrowdPoints([magutt])), detail.cellSizeMeters)!;
+  assert(Math.abs(Math.max(...grid.values) - 75) < 3, `peak stays near 75 (${Math.max(...grid.values)})`);
+  const zones = buildFocusZones(grid, { detail });
+  assert(zones.peaks.length === 1 && zones.peaks[0].score >= 65, "one orange-or-hotter zone around the bar");
+});
+
+Deno.test("venues on the same corner count once, with the busiest", () => {
+  // Brolo, Eppol, Malpighi 8: within ~20-40 m of each other.
+  const corner = mergeCloseVenuePoints(venueCrowdPoints([
+    { latitude: 45.47506, longitude: 9.20788, crowdScore: 60 },
+    { latitude: 45.47487, longitude: 9.20768, crowdScore: 40 },
+    { latitude: 45.47470, longitude: 9.20773, crowdScore: 60 },
+  ]));
+  assert(corner.length === 1 && corner[0].score === 60 && corner[0].kind === "venue", "one spot at 60");
+  // Two bars ~100 m apart stay separate and still add up between them.
+  const apart = mergeCloseVenuePoints(venueCrowdPoints([
+    { latitude: 45.47434, longitude: 9.20968, crowdScore: 60 },
+    { latitude: 45.47355, longitude: 9.20922, crowdScore: 60 },
+  ]));
+  assert(apart.length === 2, "distinct spots are kept");
+});
+
+Deno.test("venue fields are smoothed half as much", () => {
+  for (const level of ["city", "district", "street"] as const) {
+    assert(venueFocusDetail(FOCUS_DETAIL[level]).fieldSmoothingMeters === FOCUS_DETAIL[level].fieldSmoothingMeters / 2, level);
+  }
+});
+
+Deno.test("only recent observed venue values feed the map", () => {
+  const now = Date.parse("2026-11-28T00:40:00Z");
+  const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString();
+  const value = (state: "fresh" | "stale" | "fallback" | "unavailable", minutesAgo: number, fallback = false) =>
+    isVenueValueCurrent({ crowdDataState: state, crowdIsFallback: fallback, crowdUpdatedAt: at(minutesAgo) }, now);
+  assert(value("fresh", 10) && value("stale", 70), "fresh and recently stale readings count");
+  assert(!value("stale", VENUE_VALUE_MAX_AGE_MINUTES + 1), "a closed venue read over 75 min ago drops off");
+  assert(!value("fallback", 5) && !value("fresh", 5, true) && !value("unavailable", 5), "forecasts and fallbacks never count");
+  assert(!isVenueValueCurrent({ crowdDataState: "fresh", crowdIsFallback: false, crowdUpdatedAt: null }, now), "unknown time does not count");
 });

@@ -98,6 +98,13 @@ export function distanceMeters(
  * grid as soft gaussians, so they can go through the same focus-zone pipeline
  * as a dense field. Overlapping cells keep the strongest value, not the sum,
  * because each input score is already a density.
+ *
+ * Venues are different: each one is a separate crowd, so nearby venues add up
+ * (two busy bars 20 m apart make a busier street than either alone). Their
+ * contributions are summed and then saturated so the field stays within 0–100.
+ * The saturation must not hide a lone venue, though: the venue field is never
+ * lower than the strongest single venue reaching the cell (a bar at 75 stays
+ * 75). The final value is the larger of the density field and the venue field.
  */
 export type ScoredPoint = {
   latitude: number;
@@ -106,7 +113,18 @@ export type ScoredPoint = {
   radius: number;
   /** Share of stationary sessions in the cell, 0–1, when published. */
   stationaryShare?: number | null;
+  /** 'density' (default): overlaps keep the max. 'venue': overlaps add up. */
+  kind?: 'density' | 'venue';
 };
+
+/** Summed venue crowd at which the field reaches ~63 of 100. */
+export const VENUE_SUM_SATURATION = 70;
+
+/** Maps a summed venue crowd (0…∞) to a 0–100 score that never overflows. */
+export function saturatedVenueSum(sum: number): number {
+  if (!(sum > 0)) return 0;
+  return 100 * (1 - Math.exp(-sum / VENUE_SUM_SATURATION));
+}
 
 export function gridFromScoredPoints(
   points: readonly ScoredPoint[],
@@ -131,31 +149,57 @@ export function gridFromScoredPoints(
   );
 
   const hasStationarity = points.some((point) => isShare(point.stationaryShare));
-  const stationaryShare = hasStationarity ? new Float32Array(grid.rows * grid.cols).fill(Number.NaN) : null;
+  const cellCount = grid.rows * grid.cols;
+  const stationaryShare = hasStationarity ? new Float32Array(cellCount).fill(Number.NaN) : null;
+  const venueSum = new Float32Array(cellCount);
+  const venueMax = new Float32Array(cellCount);
+  const shareSum = hasStationarity ? new Float32Array(cellCount) : null;
+  const shareWeight = hasStationarity ? new Float32Array(cellCount) : null;
+  const metersPerLongitude = metersPerDegreeLongitude(midLatitude);
 
-  for (let row = 0; row < grid.rows; row += 1) {
-    const latitude = cellLatitude(grid, row);
-    for (let col = 0; col < grid.cols; col += 1) {
-      const longitude = cellLongitude(grid, col);
-      let value = 0;
-      let shareSum = 0;
-      let shareWeight = 0;
-      for (const point of points) {
-        const sigma = Math.max(point.radius, 1) / 1.6;
-        const distance = distanceMeters(latitude, longitude, point.latitude, point.longitude);
-        if (distance > sigma * 4) continue;
-        const score = Math.min(Math.max(point.score, 0), 100);
+  // Each point only touches the cells within its reach (4 sigma), so many
+  // small venue points stay cheap on a fine grid.
+  for (const point of points) {
+    const sigma = Math.max(point.radius, 1) / 1.6;
+    const reach = sigma * 4;
+    const score = Math.min(Math.max(point.score, 0), 100);
+    const rowCenter = (point.latitude - grid.originLatitude) / grid.latitudeStep;
+    const colCenter = (point.longitude - grid.originLongitude) / grid.longitudeStep;
+    const rowReach = reach / METERS_PER_DEGREE_LATITUDE / grid.latitudeStep;
+    const colReach = reach / metersPerLongitude / grid.longitudeStep;
+    const rowStart = Math.max(0, Math.floor(rowCenter - rowReach));
+    const rowEnd = Math.min(grid.rows - 1, Math.ceil(rowCenter + rowReach));
+    const colStart = Math.max(0, Math.floor(colCenter - colReach));
+    const colEnd = Math.min(grid.cols - 1, Math.ceil(colCenter + colReach));
+
+    for (let row = rowStart; row <= rowEnd; row += 1) {
+      const latitude = cellLatitude(grid, row);
+      for (let col = colStart; col <= colEnd; col += 1) {
+        const distance = distanceMeters(latitude, cellLongitude(grid, col), point.latitude, point.longitude);
+        if (distance > reach) continue;
+        const index = row * grid.cols + col;
         const contribution = score * Math.exp(-0.5 * (distance / sigma) ** 2);
-        value = Math.max(value, contribution);
+        if (point.kind === 'venue') {
+          venueSum[index] += contribution;
+          venueMax[index] = Math.max(venueMax[index], contribution);
+        } else grid.values[index] = Math.max(grid.values[index], contribution);
         // Between two cells the share is their average, weighted by how much
         // of each cell's crowd reaches this point.
-        if (isShare(point.stationaryShare)) {
-          shareSum += point.stationaryShare * contribution;
-          shareWeight += contribution;
+        if (shareSum && shareWeight && isShare(point.stationaryShare)) {
+          shareSum[index] += point.stationaryShare * contribution;
+          shareWeight[index] += contribution;
         }
       }
-      grid.values[row * grid.cols + col] = value;
-      if (stationaryShare && shareWeight > 0) stationaryShare[row * grid.cols + col] = shareSum / shareWeight;
+    }
+  }
+
+  for (let index = 0; index < cellCount; index += 1) {
+    if (venueSum[index] > 0) {
+      const venueValue = Math.max(saturatedVenueSum(venueSum[index]), venueMax[index]);
+      grid.values[index] = Math.max(grid.values[index], venueValue);
+    }
+    if (stationaryShare && shareSum && shareWeight && shareWeight[index] > 0) {
+      stationaryShare[index] = shareSum[index] / shareWeight[index];
     }
   }
 
