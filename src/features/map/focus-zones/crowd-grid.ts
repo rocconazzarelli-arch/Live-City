@@ -102,7 +102,9 @@ export function distanceMeters(
  * Venues are different: each one is a separate crowd, so nearby venues add up
  * (two busy bars 20 m apart make a busier street than either alone). Their
  * contributions are summed and then saturated so the field stays within 0–100.
- * The final value is the larger of the density field and the venue field.
+ * The saturation must not hide a lone venue, though: the venue field is never
+ * lower than the strongest single venue reaching the cell (a bar at 75 stays
+ * 75). The final value is the larger of the density field and the venue field.
  */
 export type ScoredPoint = {
   latitude: number;
@@ -150,6 +152,7 @@ export function gridFromScoredPoints(
   const cellCount = grid.rows * grid.cols;
   const stationaryShare = hasStationarity ? new Float32Array(cellCount).fill(Number.NaN) : null;
   const venueSum = new Float32Array(cellCount);
+  const venueMax = new Float32Array(cellCount);
   const shareSum = hasStationarity ? new Float32Array(cellCount) : null;
   const shareWeight = hasStationarity ? new Float32Array(cellCount) : null;
   const metersPerLongitude = metersPerDegreeLongitude(midLatitude);
@@ -176,8 +179,10 @@ export function gridFromScoredPoints(
         if (distance > reach) continue;
         const index = row * grid.cols + col;
         const contribution = score * Math.exp(-0.5 * (distance / sigma) ** 2);
-        if (point.kind === 'venue') venueSum[index] += contribution;
-        else grid.values[index] = Math.max(grid.values[index], contribution);
+        if (point.kind === 'venue') {
+          venueSum[index] += contribution;
+          venueMax[index] = Math.max(venueMax[index], contribution);
+        } else grid.values[index] = Math.max(grid.values[index], contribution);
         // Between two cells the share is their average, weighted by how much
         // of each cell's crowd reaches this point.
         if (shareSum && shareWeight && isShare(point.stationaryShare)) {
@@ -189,7 +194,10 @@ export function gridFromScoredPoints(
   }
 
   for (let index = 0; index < cellCount; index += 1) {
-    if (venueSum[index] > 0) grid.values[index] = Math.max(grid.values[index], saturatedVenueSum(venueSum[index]));
+    if (venueSum[index] > 0) {
+      const venueValue = Math.max(saturatedVenueSum(venueSum[index]), venueMax[index]);
+      grid.values[index] = Math.max(grid.values[index], venueValue);
+    }
     if (stationaryShare && shareSum && shareWeight && shareWeight[index] > 0) {
       stationaryShare[index] = shareSum[index] / shareWeight[index];
     }

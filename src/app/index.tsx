@@ -29,7 +29,12 @@ import {
 } from '@/lib/social-client';
 import { AreaViewOverlay } from '@/features/map/area-view/area-view-overlay';
 import { gridFromScoredPoints } from '@/features/map/focus-zones/crowd-grid';
-import { venueCrowdPoints } from '@/features/map/focus-zones/venue-crowd-points';
+import {
+  isVenueValueCurrent,
+  mergeCloseVenuePoints,
+  venueCrowdPoints,
+  venueFocusDetail,
+} from '@/features/map/focus-zones/venue-crowd-points';
 import { generateDemoCrowdField } from '@/features/map/focus-zones/demo-crowd-field';
 import { FocusZoneLayer } from '@/features/map/focus-zones/focus-zone-layer';
 import { gatheringKindLabel } from '@/features/map/focus-zones/gathering-kind';
@@ -270,6 +275,7 @@ const DEMO_CROWD_HOUR_OVERRIDE = (() => {
   return process.env.EXPO_PUBLIC_DEMO_CROWD_HOUR && Number.isFinite(value) ? value : undefined;
 })();
 const DEMO_CROWD_REFRESH_MS = 5 * 60 * 1000;
+const VENUE_CLOCK_REFRESH_MS = 60 * 1000;
 // Aggregate cells this far outside the view (~1 km) still reach into it.
 const AREA_CELL_VIEW_MARGIN_DEGREES = 0.01;
 // Focus-zone name tags appear only once the map is zoomed in on a few districts.
@@ -1116,25 +1122,38 @@ export function LiveCityMapScreen({
     [demoClock, showHeatmap, focusDetailLevel, focusSouth, focusNorth, focusWest, focusEast],
   );
 
-  // Venues with a crowd value (BestTime) feed the map field as point sources.
-  // Closer than city level only the visible tiles are computed.
+  // Venue readings expire (VENUE_VALUE_MAX_AGE_MINUTES): this clock re-checks
+  // their age between data refreshes.
+  const [venueClock, setVenueClock] = useState(() => Date.now());
+  useEffect(() => {
+    if (!showHeatmap) return;
+    const interval = setInterval(() => setVenueClock(Date.now()), VENUE_CLOCK_REFRESH_MS);
+    return () => clearInterval(interval);
+  }, [showHeatmap]);
+
+  // Venues with a recent observed value (BestTime live, not forecasts) feed
+  // the map field as point sources. Closer than city level only the visible
+  // tiles are computed.
   const venuesForField = useMemo(() => places.filter((place) =>
     place.crowdScore !== null &&
-    place.crowdDataState !== 'unavailable' &&
+    isVenueValueCurrent(place, venueClock) &&
     (selectedCategory === 'all' || place.category === selectedCategory) &&
     (focusDetailLevel === 'city' || (
       place.latitude >= focusSouth && place.latitude <= focusNorth &&
       place.longitude >= focusWest && place.longitude <= focusEast
-    ))), [places, selectedCategory, focusDetailLevel, focusSouth, focusNorth, focusWest, focusEast]);
+    ))), [places, venueClock, selectedCategory, focusDetailLevel, focusSouth, focusNorth, focusWest, focusEast]);
 
   const focusZones = useMemo(() => {
     if (!showHeatmap) return EMPTY_FOCUS_ZONES;
     // Real aggregates are ~400 m cells: alone, finer detail would add nothing,
     // so they use the city level. Nearby venues add up into islands and follow
     // the zoom detail; then only aggregates near the view are kept.
-    const venuePoints = demoCrowdField ? [] : venueCrowdPoints(venuesForField);
+    // Venues within a few meters count as one spot; a lone venue keeps its own
+    // value and venue fields are smoothed less (see venue-crowd-points).
+    const venuePoints = demoCrowdField ? [] : mergeCloseVenuePoints(venueCrowdPoints(venuesForField));
     const useZoomDetail = Boolean(demoCrowdField) || venuePoints.length > 0;
-    const detail = useZoomDetail ? FOCUS_DETAIL[focusDetailLevel] : FOCUS_DETAIL.city;
+    const baseDetail = useZoomDetail ? FOCUS_DETAIL[focusDetailLevel] : FOCUS_DETAIL.city;
+    const detail = venuePoints.length > 0 ? venueFocusDetail(baseDetail) : baseDetail;
     const nearView = (cell: AreaHeatCell) => focusDetailLevel === 'city' || (
       cell.latitude >= focusSouth - AREA_CELL_VIEW_MARGIN_DEGREES &&
       cell.latitude <= focusNorth + AREA_CELL_VIEW_MARGIN_DEGREES &&
