@@ -552,10 +552,10 @@ export function LiveCityMapScreen({
   const [loadingEvents, setLoadingEvents] =
     useState(true);
 
-  const [placesRefreshUnavailable, setPlacesRefreshUnavailable] =
+  const [, setPlacesRefreshUnavailable] =
     useState(false);
 
-  const [eventsRefreshUnavailable, setEventsRefreshUnavailable] =
+  const [, setEventsRefreshUnavailable] =
     useState(false);
 
   const [mapDisplayMode, setMapDisplayMode] =
@@ -1006,12 +1006,13 @@ export function LiveCityMapScreen({
     return (Object.keys(categoryConfig) as PlaceCategory[]).flatMap(topThirty);
   }, [places, selectedCategory]);
 
-  const hasLiveAreaHeatmap = areaHeatCells.length > 0;
-  const hasEventAreaForecast = eventForecastCells.length > 0;
-  const hasMobilityAreaForecast = mobilityForecastCells.length > 0;
   const displayedAreaHeatCells = DEMO_HEATMAP_ENABLED
     ? DEMO_AREA_HEAT_CELLS
     : areaHeatCells;
+  // Zone con presenza live verificata adesso (le celle della heat map live).
+  // In demo mostriamo gli hotspot simulati, etichettati come tali nella pill.
+  const liveZoneCount = displayedAreaHeatCells.length;
+  const liveActive = liveZoneCount > 0;
   const showHeatmap = mapDisplayMode === 'crowd';
   const showPlaceMarkers = mapDisplayMode === 'places';
   const hasVisibleCrowdScore = filteredPlaces.some((place) =>
@@ -1022,23 +1023,6 @@ export function LiveCityMapScreen({
     showPlaceMarkers &&
     filteredPlaces.length > 0 &&
     !hasVisibleCrowdScore;
-
-  const heatmapLabel =
-    DEMO_HEATMAP_ENABLED
-      ? `SIMULAZIONE · ${DEMO_AREA_HEAT_CELLS.length} hotspot dimostrativi · dati non reali`
-      : placesRefreshUnavailable
-      ? places.length > 0
-        ? 'Aggiornamento luoghi temporaneamente non disponibile'
-        : 'Catalogo luoghi temporaneamente non disponibile'
-      : eventsRefreshUnavailable
-        ? 'Eventi temporaneamente non disponibili'
-        : hasLiveAreaHeatmap
-          ? `Heat map live · ${areaHeatCells.length} zone aggregate${hasMobilityAreaForecast ? ` · ${mobilityForecastCells.length} mobilità` : ''}${hasEventAreaForecast ? ` · ${eventForecastCells.length} eventi` : ''}`
-          : hasMobilityAreaForecast
-            ? `Mobilità programmata · ${mobilityForecastCells.length} zone${hasEventAreaForecast ? ` · ${eventForecastCells.length} eventi` : ''}`
-          : hasEventAreaForecast
-            ? `Previsioni evento · ${eventForecastCells.length} zone dichiarate`
-          : 'Nessuna presenza live verificata';
 
   useEffect(() => {
     let cancelled = false;
@@ -1510,6 +1494,26 @@ export function LiveCityMapScreen({
           )),
         )}
 
+        {displayedAreaHeatCells.map((cell) => (
+          <Circle
+            key={`live-halo-${cell.id}`}
+            center={{ latitude: cell.latitude, longitude: cell.longitude }}
+            radius={cell.radius * 1.15}
+            fillColor={
+              DEMO_HEATMAP_ENABLED
+                ? 'rgba(186, 117, 23, 0.10)'
+                : 'rgba(29, 158, 117, 0.12)'
+            }
+            strokeColor={
+              DEMO_HEATMAP_ENABLED
+                ? 'rgba(186, 117, 23, 0.55)'
+                : 'rgba(29, 158, 117, 0.70)'
+            }
+            strokeWidth={2}
+            zIndex={16}
+          />
+        ))}
+
         {showPlaceMarkers && filteredPlaces.map(
           (place) => {
             const config =
@@ -1909,16 +1913,23 @@ export function LiveCityMapScreen({
           )}
         </ScrollView>
 
-        <View style={styles.strategyPill}>
-          <MaterialCommunityIcons
-            name={crowdStrategy === 'hybrid' ? 'transit-connection-variant' : 'signal'}
-            size={14}
-            color={crowdStrategy === 'hybrid' ? '#0D6D69' : '#4B4B4B'}
+        <View style={styles.livePill}>
+          <View
+            style={[
+              styles.liveDot,
+              DEMO_HEATMAP_ENABLED
+                ? styles.liveDotDemo
+                : liveActive
+                  ? styles.liveDotActive
+                  : styles.liveDotIdle,
+            ]}
           />
-          <Text style={styles.strategyPillText}>
-            {crowdStrategy === 'hybrid'
-              ? 'Hybrid · telemetria + mobilità + eventi + storico'
-              : 'Crowd Fusion · BestTime + transazioni + telemetria'}
+          <Text style={styles.livePillText}>
+            {DEMO_HEATMAP_ENABLED
+              ? `Simulazione · ${liveZoneCount} hotspot`
+              : liveActive
+                ? `Live · ${liveZoneCount} ${liveZoneCount === 1 ? 'zona attiva' : 'zone attive'}`
+                : 'Nessuna presenza live'}
           </Text>
         </View>
 
@@ -1938,18 +1949,6 @@ export function LiveCityMapScreen({
           </View>
         )}
 
-        {!loading && showHeatmap && (
-          <View style={styles.heatLegend}>
-            <View style={styles.heatLegendScale}>
-              <View style={[styles.heatLegendDot, styles.heatLow]} />
-              <View style={[styles.heatLegendDot, styles.heatMedium]} />
-              <View style={[styles.heatLegendDot, styles.heatHigh]} />
-            </View>
-            <Text style={styles.heatLegendText}>
-              {heatmapLabel}
-            </Text>
-          </View>
-        )}
 
         {showCrowdUnavailableNotice && (
           <View style={styles.crowdUnavailablePill}>
@@ -2779,17 +2778,17 @@ const styles =
         '#FFFFFF',
     },
 
-    strategyPill: {
+    livePill: {
       alignSelf: 'flex-start',
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: 8,
       marginHorizontal: 16,
       marginTop: 2,
-      paddingHorizontal: 10,
-      paddingVertical: 7,
-      borderRadius: 14,
-      backgroundColor: 'rgba(255, 255, 255, 0.94)',
+      paddingHorizontal: 13,
+      paddingVertical: 8,
+      borderRadius: 999,
+      backgroundColor: 'rgba(255, 255, 255, 0.96)',
       shadowColor: '#000000',
       shadowOpacity: 0.07,
       shadowRadius: 6,
@@ -2797,10 +2796,28 @@ const styles =
       elevation: 2,
     },
 
-    strategyPillText: {
-      color: '#35424A',
-      fontSize: 10,
-      fontWeight: '800',
+    liveDot: {
+      width: 9,
+      height: 9,
+      borderRadius: 5,
+    },
+
+    liveDotActive: {
+      backgroundColor: '#1D9E75',
+    },
+
+    liveDotDemo: {
+      backgroundColor: '#BA7517',
+    },
+
+    liveDotIdle: {
+      backgroundColor: '#B4B2A9',
+    },
+
+    livePillText: {
+      color: '#1F2A30',
+      fontSize: 12.5,
+      fontWeight: '600',
     },
 
     loadingText: {

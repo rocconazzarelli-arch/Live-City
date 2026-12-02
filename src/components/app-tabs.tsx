@@ -20,25 +20,11 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="explore">
-        <NativeTabs.Trigger.Label>Explore</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/explore.png')}
-          renderingMode="template"
-        />
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger name="hybrid">
-        <NativeTabs.Trigger.Label>Hybrid</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="point.3.connected.trianglepath.dotted" />
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger name="social">
-        <NativeTabs.Trigger.Label>Amici</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          sf="person.2"
-        />
-      </NativeTabs.Trigger>
+      {/* Explore / Hybrid / Amici restano come route ma non sono più nella
+          tab bar: la navigazione mostra solo Home. */}
+      <NativeTabs.Trigger name="explore" hidden />
+      <NativeTabs.Trigger name="hybrid" hidden />
+      <NativeTabs.Trigger name="social" hidden />
     </NativeTabs>
   );
 }
