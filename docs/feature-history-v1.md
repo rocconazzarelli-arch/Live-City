@@ -1,49 +1,58 @@
-# LIVE CITY — storico delle feature (passo 1 del modello predittivo)
+# LIVE CITY: feature history (step 1 of the predictive model)
 
-## Obiettivo
+## Goal
 
-Il modello predittivo e il clustering delle aggregazioni hanno bisogno di storico: pattern giornalieri, settimanali e stagionali si imparano solo da dati accumulati nel tempo. Questo passo non cambia il calcolo del Crowd Score né l'app: inizia a **salvare** ciò che serve.
+The predictive model and the clustering of gatherings need history: daily, weekly and seasonal patterns can only be learned
+from data collected over time. This step changes neither the Crowd Score nor the app: it starts to **save** what will be needed.
 
-## Cosa viene salvato
+## What is saved
 
-| Tabella | Granularità | Contenuto |
+| Table | Granularity | Contents |
 |---|---|---|
-| `weather_observations` | 1 riga per ora per località (V1: `milano`, Duomo) | temperatura, temperatura percepita, umidità, precipitazioni, pioggia, nuvolosità, vento, codice meteo WMO, giorno/notte, minuti di sole |
-| `crowd_history` | 1 riga per luogo ogni 20 minuti | Crowd Score finale e tutti i segnali usati: previsione storica, BestTime (valore, ora di osservazione, stale), telemetria aggregata, boost eventi, fallback |
+| `weather_observations` | 1 row per hour per location (V1: `milano`, Duomo) | temperature, apparent temperature, humidity, precipitation, rain, cloud cover, wind, WMO weather code, day/night, minutes of sunshine |
+| `crowd_history` | 1 row per place every 20 minutes | final Crowd Score and all the signals used: historical forecast, BestTime (value, time of observation, stale), aggregated telemetry, event boost, fallback |
 
-Il meteo ha un campo `data_kind` con precedenza `forecast < analysis < reanalysis`: una previsione non sovrascrive mai un dato già osservato, e nulla sovrascrive la rianalisi storica. La regola vive nella funzione SQL `upsert_weather_observations`.
+Weather has a `data_kind` field with precedence `forecast < analysis < reanalysis`: a forecast never overwrites data already
+observed, and nothing overwrites the historical reanalysis. The rule lives in the SQL function `upsert_weather_observations`.
 
-`crowd_history` contiene solo aggregati per luogo. La telemetria compare solo sopra la soglia privacy di 5 sessioni, imposta anche da un vincolo del database. Entrambe le tabelle hanno RLS attivo e nessuna policy client.
+`crowd_history` contains only aggregates per place. Telemetry appears only above the privacy threshold of 5 sessions, also
+enforced by a database constraint. Both tables have RLS enabled and no client policy.
 
-I luoghi senza alcun segnale (`isUnavailable`) non vengono scritti: il loro punteggio 0 è un segnaposto e insegnerebbe al modello un affollamento mai osservato.
+Places without any signal (`isUnavailable`) are not written: their score of 0 is a placeholder, and would teach the model a
+crowd level that was never observed.
 
-BestTime non fornisce lo storico del dato live: viene ricostruito da `crowd_history`. Poiché la pipeline riusa la stessa lettura BestTime per più refresh, il modello deve deduplicare con `besttime_observed_at`.
+BestTime does not provide the history of its live data, so it is rebuilt from `crowd_history`. Since the pipeline reuses the same
+BestTime reading for several refreshes, the model must deduplicate with `besttime_observed_at`.
 
-La strategia Hybrid (`hybrid_crowd_estimates`) per ora non viene storicizzata.
+For now the Hybrid strategy (`hybrid_crowd_estimates`) is not stored as history.
 
-### Perché non basta `crowd_signals`
+### Why `crowd_signals` is not enough
 
-`refresh_crowd_historical_slots()` calcola le medie su 90 giorni leggendo `crowd_signals`, ma `purge_expired_location_telemetry()` elimina quei segnali 24 ore dopo `valid_until`. In pratica gli slot storici vedono solo uno o due giorni di dati e difficilmente raggiungono la soglia di 12 campioni su 3 giorni. `crowd_history` non ha questa retention: un passo successivo può far leggere gli slot da qui (deduplicando BestTime con `besttime_observed_at`).
+`refresh_crowd_historical_slots()` computes averages over 90 days by reading `crowd_signals`, but
+`purge_expired_location_telemetry()` deletes those signals 24 hours after `valid_until`. In practice the historical slots see only one
+or two days of data and rarely reach the threshold of 12 samples over 3 days. `crowd_history` does not have this retention: a later step
+can make the slots read from here (deduplicating BestTime with `besttime_observed_at`).
 
-## Flusso
+## Flow
 
 ```text
-pg_cron ogni 20 min ──► crowd-pipeline-refresh
-                          ├─ crowd-refresh      (BestTime, 1 volta/ora)
-                          ├─ area-heatmap-refresh (telemetria k-anonima)
-                          ├─ weather-ingest     (Open-Meteo, 1 volta/ora)  ◄─ nuovo
+pg_cron every 20 min ──► crowd-pipeline-refresh
+                          ├─ crowd-refresh      (BestTime, once an hour)
+                          ├─ area-heatmap-refresh (k-anonymous telemetry)
+                          ├─ weather-ingest     (Open-Meteo, once an hour)  ◄─ new
                           └─ crowd-engine-refresh
-                                 ├─ crowd_estimates (come prima)
-                                 └─ crowd_history                          ◄─ nuovo
+                                 ├─ crowd_estimates (as before)
+                                 └─ crowd_history                           ◄─ new
 ```
 
-Un errore del meteo o della scrittura dello storico non blocca il calcolo delle stime: compare nella risposta (`weather`, `stats.historyError`).
+An error in the weather or in writing the history does not stop the calculation of the estimates: it appears in the response
+(`weather`, `stats.historyError`).
 
-## Deploy
+## Deployment
 
-1. Applicare la migrazione: `npx supabase db push` (`202610230014_feature_history_weather.sql`).
-2. Pubblicare le funzioni: `npx supabase functions deploy weather-ingest crowd-engine-refresh crowd-pipeline-refresh`.
-3. Primo caricamento meteo recente (2 giorni passati + 3 di previsione):
+1. Apply the migration: `npx supabase db push` (`202610230014_feature_history_weather.sql`).
+2. Publish the functions: `npx supabase functions deploy weather-ingest crowd-engine-refresh crowd-pipeline-refresh`.
+3. First load of recent weather (2 past days + 3 of forecast):
 
    ```bash
    curl -X POST "https://qmskozzidachccwbtejd.supabase.co/functions/v1/weather-ingest" \
@@ -52,7 +61,7 @@ Un errore del meteo o della scrittura dello storico non blocca il calcolo delle 
      -d '{"mode":"recent"}'
    ```
 
-4. Backfill storico, al massimo 366 giorni per chiamata. Consigliato dal 2023 per avere più stagioni:
+4. Historical backfill, at most 366 days per call. Starting from 2023 is recommended, to cover several seasons:
 
    ```bash
    for range in "2023-01-01 2023-12-31" "2024-01-01 2024-12-31" "2025-01-01 2025-12-31" "2026-01-01 2026-10-15"; do
@@ -64,9 +73,9 @@ Un errore del meteo o della scrittura dello storico non blocca il calcolo delle 
    done
    ```
 
-   L'archivio Open-Meteo è in ritardo di alcuni giorni: le ore non ancora disponibili vengono saltate e coperte dal refresh orario.
+   The Open-Meteo archive is a few days behind: hours not yet available are skipped, and covered by the hourly refresh.
 
-5. Verificare dopo un'ora di pipeline:
+5. Check after one hour of pipeline:
 
    ```sql
    select data_kind, count(*), min(observed_at), max(observed_at)
@@ -76,27 +85,25 @@ Un errore del meteo o della scrittura dello storico non blocca il calcolo delle 
    from crowd_history group by bucket_start order by bucket_start desc limit 6;
    ```
 
-## Licenza Open-Meteo
+## Open-Meteo licence
 
-L'API gratuita di Open-Meteo è riservata all'uso non commerciale (con limiti giornalieri di chiamate). Con il lancio commerciale serve un piano a pagamento: basta impostare il secret `OPEN_METEO_API_KEY` e la funzione passa agli host `customer-*` senza modifiche al codice. Prima del lancio va verificato sul sito di Open-Meteo.
+The free Open-Meteo API is reserved for non-commercial use (with daily limits on the calls). The commercial launch needs a paid plan:
+setting the `OPEN_METEO_API_KEY` secret is enough for the function to switch to the `customer-*` hosts, with no change to the code. This must be
+checked on the Open-Meteo website before the launch.
 
-## Crescita dei dati
+## Data growth
 
-Con 300 luoghi, `crowd_history` cresce di circa 21.600 righe al giorno (circa 8 milioni l'anno), gestibili con l'indice per `bucket_start`. Oltre qualche decina di milioni di righe conviene partizionare per mese o spostare i mesi chiusi in un archivio per il training.
+With 300 places, `crowd_history` grows by about 21,600 rows a day (about 8 million a year), manageable with the index on
+`bucket_start`. Beyond a few tens of millions of rows, it is better to partition by month or to move closed months to an archive for training.
 
-## Utilizzo nel modello
+## Use in the model
 
-La migrazione `202610270016_weather_adjusted_forecasts.sql` completa il passo
-successivo:
+The migration `202610270016_weather_adjusted_forecasts.sql` completes the next step:
 
-- `refresh_crowd_historical_slots()` legge ora lo storico durevole e non i
-  segnali con retention breve;
-- il residuo `osservato − baseline luogo/giorno/ora` viene associato al meteo
-  realmente osservato;
-- `weather_crowd_profiles` conserva effetti gerarchici per categoria e luogo;
-- `places-read` applica il forecast meteo soltanto alle previsioni +1h, +2h e
-  +3h, mostrando separatamente baseline e correzione.
+- `refresh_crowd_historical_slots()` now reads the durable history, not the signals with short retention;
+- the residual `observed − place/weekday/hour baseline` is associated with the weather actually observed;
+- `weather_crowd_profiles` stores hierarchical effects by category and place;
+- `places-read` applies the weather forecast only to the +1h, +2h and +3h predictions, showing baseline and correction separately.
 
-I profili si aggiornano ogni notte. Fino al raggiungimento delle soglie minime
-vengono usati prior conservativi per categoria, sempre etichettati come
-`cold_start`.
+Profiles are updated every night. Until the minimum thresholds are reached, conservative priors per category are used, always
+labelled `cold_start`.

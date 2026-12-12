@@ -1,14 +1,14 @@
-## Cosa cambia
+## What changes
 
-Descrivere comportamento e motivazione.
+Describe the behaviour and the reason.
 
-## Dati e privacy
+## Data and privacy
 
-Indicare fonti, provenienza, freshness ed eventuale impatto su telemetria/RLS.
+State sources, provenance, freshness and any impact on telemetry or RLS.
 
-## Verifica
+## Checks
 
 - [ ] `npm run check`
-- [ ] Test manuale iOS/Android o motivazione se non applicabile
-- [ ] Nessun segreto, `.env`, dato personale o artefatto generato
-- [ ] Documentazione e migrazioni aggiornate
+- [ ] Manual iOS/Android test, or the reason if not applicable
+- [ ] No secret, `.env`, personal data or generated artefact
+- [ ] Documentation and migrations updated

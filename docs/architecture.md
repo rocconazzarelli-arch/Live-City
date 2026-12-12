@@ -1,41 +1,39 @@
-# Architettura LIVE CITY
+# LIVE CITY architecture
 
 ## Client
 
-| Area | File principali | Responsabilità |
+| Area | Main files | Responsibility |
 | --- | --- | --- |
-| Mappa BestTime | `src/app/index.tsx` | Luoghi, filtri, marker, heatmap, eventi e opt-in posizione |
-| Mappa Hybrid | `src/app/hybrid.tsx` | Riusa la mappa con strategia `hybrid` |
-| Trasparenza | `src/app/explore.tsx` | Salute delle fonti e spiegazione privacy |
-| Social | `src/app/social.tsx` | Sessione, follow reciproco, chat, blocchi e report |
-| Client social | `src/lib/social-client.ts` | Autenticazione e chiamate Supabase social |
-| Heatmap demo | `src/features/map/demo-heatmap.ts` | Dataset fittizio isolato e solo development |
+| BestTime map | `src/app/index.tsx` | Places, filters, markers, heat map, events and location opt-in |
+| Hybrid map | `src/app/hybrid.tsx` | Reuses the map with the `hybrid` strategy |
+| Transparency | `src/app/explore.tsx` | Health of the sources and privacy explanation |
+| Social | `src/app/social.tsx` | Session, mutual follow, chat, blocks and reports |
+| Social client | `src/lib/social-client.ts` | Authentication and Supabase social calls |
+| Demo heat map | `src/features/map/demo-heatmap.ts` | Isolated fictional dataset, development only |
 
-`src/app/index.tsx` è ancora una schermata ampia. Le nuove funzionalità non
-devono aumentarne ulteriormente le responsabilità: estrarre progressivamente
-hook (`usePlaces`, `useAreaHeatmap`, `useLocationContribution`) e componenti
-presentazionali senza cambiare il contratto degli endpoint.
+`src/app/index.tsx` is still a large screen. New features must not add to its responsibilities: gradually extract hooks
+(`usePlaces`, `useAreaHeatmap`, `useLocationContribution`) and presentational components, without changing the contract of
+the endpoints.
 
 ## Backend
 
-| Funzione | Tipo | Scopo |
+| Function | Type | Purpose |
 | --- | --- | --- |
-| `places-read` | API client | Catalogo e crowd con provenienza |
-| `events-read`, `events-create` | API client | Lettura e creazione eventi |
-| `location-ingest` | API client | Ingestione cella quantizzata opt-in |
-| `area-heatmap-read` | API client | Celle aggregate k-anonime |
-| `app-health` | API client | Freshness e stato delle pipeline |
-| `crowd-pipeline-refresh` | job | Orchestrazione aggregati e crowd |
-| `crowd-engine-refresh` | job | Refresh BestTime prioritizzato |
-| `crowd-refresh` | job | Stime da aree/storico |
-| `mobility-source-refresh` | job | Import mobilità programmata |
-| `hybrid-crowd-refresh` | job | Stime senza BestTime |
-| `weather-ingest` | job | Meteo orario Open-Meteo e backfill storico |
+| `places-read` | client API | Catalogue and crowd, with provenance |
+| `events-read`, `events-create` | client API | Reading and creating events |
+| `location-ingest` | client API | Ingestion of a quantised, opt-in cell |
+| `area-heatmap-read` | client API | K-anonymous aggregated cells |
+| `app-health` | client API | Freshness and state of the pipelines |
+| `crowd-pipeline-refresh` | job | Orchestration of aggregates and crowd |
+| `crowd-engine-refresh` | job | Prioritised BestTime refresh |
+| `crowd-refresh` | job | Estimates from areas and history |
+| `mobility-source-refresh` | job | Import of scheduled mobility |
+| `hybrid-crowd-refresh` | job | Estimates without BestTime |
+| `weather-ingest` | job | Hourly Open-Meteo weather and historical backfill |
 
-Le funzioni client verificano JWT; i job usano segreti server-side. La
-configurazione è versionata in `supabase/config.toml`.
+Client functions verify the JWT; jobs use server-side secrets. The configuration is versioned in `supabase/config.toml`.
 
-## Flusso dei dati
+## Data flow
 
 ```text
 Foursquare -> places -------------------------------> places-read
@@ -46,15 +44,14 @@ mobility + events + hybrid history -> hybrid estimates
 Open-Meteo forecast -> bounded weather correction --> +1h/+2h/+3h forecasts
 ```
 
-Le osservazioni grezze non sono leggibili dal client. La mappa territoriale
-espone soltanto aggregati che superano la soglia privacy configurata.
+Raw observations cannot be read by the client. The area map exposes only aggregates above the configured privacy
+threshold.
 
-## Decisioni vincolanti
+## Binding decisions
 
-1. BestTime e Hybrid restano strategie separate.
-2. Nessun fallback numerico viene presentato come dato live.
-3. Le previsioni storiche richiedono almeno 12 osservazioni su 3 giorni.
-4. La heatmap reale richiede almeno 5 sessioni distinte per cella.
-5. La demo è compilata solo in sviluppo e richiede un flag esplicito.
-6. Il meteo modifica solo una previsione futura: non è un segnale di presenza
-   e non può trasformare una stima in dato live.
+1. BestTime and Hybrid remain separate strategies.
+2. No numeric fallback is presented as live data.
+3. Historical forecasts need at least 12 observations over 3 days.
+4. The real heat map needs at least 5 distinct sessions per cell.
+5. The demo is compiled only in development and needs an explicit flag.
+6. Weather changes only a future forecast: it is not a signal of presence, and cannot turn an estimate into live data.
