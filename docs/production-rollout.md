@@ -1,10 +1,10 @@
-# LIVE CITY — runbook di rilascio
+# LIVE CITY: release runbook
 
-Questo repository è predisposto per un rilascio progressivo. Non contrassegnare mai un dato come live finché tutti i controlli della fase corrispondente non sono verdi.
+This repository is set up for a gradual release. Never mark data as live until every check of the corresponding phase is green.
 
-## 1. Pubblicare il backend
+## 1. Publish the backend
 
-Autenticarsi nel progetto Supabase corretto, quindi applicare le migrazioni in ordine e distribuire le funzioni:
+Log in to the correct Supabase project, then apply the migrations in order and deploy the functions:
 
 ```sh
 npx supabase login
@@ -16,51 +16,48 @@ npx supabase functions deploy mobility-source-refresh hybrid-crowd-refresh
 npx supabase functions deploy weather-ingest mastercard-transaction-ingest mastercard-transaction-refresh
 ```
 
-Il deploy è deliberatamente separato dal client: senza un access token Supabase autorizzato non deve essere eseguito da una macchina di sviluppo.
+The deployment is deliberately separate from the client: without an authorised Supabase access token, it must not be run from a development machine.
 
-## 2. Configurare le sorgenti reali
+## 2. Configure the real sources
 
-Impostare solo nei secret Supabase, mai in `.env` del client:
+Set these only in the Supabase secrets, never in the `.env` of the client:
 
-- `BESTTIME_PRIVATE_API_KEY` — chiave privata BestTime;
-- `MASTERCARD_INGEST_SECRET` — autentica il gateway Mastercard verificato;
-- `MASTERCARD_TRANSACTION_HASH_SALT` — pseudonimizza i riferimenti delle
-  transazioni prima della persistenza temporanea;
-- `CROWD_PIPELINE_SECRET` — segreto usato dal job pianificato;
-- `OPEN_METEO_API_KEY` — necessario per uso commerciale e backfill sul piano
-  Open-Meteo appropriato; in sviluppo la funzione può usare l'endpoint free;
-- `LOCATION_SESSION_HASH_SALT` — almeno 32 caratteri casuali, usato per creare
-  pseudonimi giornalieri non reversibili dei tester autenticati;
-- variabili standard `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` gestite dall'ambiente Edge Function.
+- `BESTTIME_PRIVATE_API_KEY`: BestTime private key;
+- `MASTERCARD_INGEST_SECRET`: authenticates the verified Mastercard gateway;
+- `MASTERCARD_TRANSACTION_HASH_SALT`: pseudonymises the transaction references before they are temporarily stored;
+- `CROWD_PIPELINE_SECRET`: secret used by the scheduled job;
+- `OPEN_METEO_API_KEY`: needed for commercial use and for the backfill on the appropriate Open-Meteo plan; in development the function can use the free endpoint;
+- `LOCATION_SESSION_HASH_SALT`: at least 32 random characters, used to create irreversible daily pseudonyms of the authenticated testers;
+- the standard variables `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, managed by the Edge Function environment.
 
-La publishable key resta l'unico valore Supabase nel client. Prima di esporre BestTime, verificare che la pipeline selezioni al massimo 100 venue con `live_priority`, al massimo una volta ogni ora.
+The publishable key remains the only Supabase value in the client. Before exposing BestTime, check that the pipeline selects at most 100 venues by `live_priority`, at
+most once an hour.
 
-## 3. Audit Milano (prima del pubblico)
+## 3. Milan audit (before the public release)
 
-Per almeno sette giorni raccogliere e verificare:
+For at least seven days, collect and check:
 
-- percentuale di venue BestTime con osservazione effettivamente live;
-- età p95 della cache e successo del job ogni 20 minuti;
-- copertura di heatmap solo con almeno 5 sessioni distinte per cella;
-- errore delle previsioni rispetto alle osservazioni successive (MAE, bias, copertura);
-- MAE della baseline storica contro MAE della previsione weather-adjusted,
-  separata per categoria, orizzonte e condizione meteo;
-- errori client e Edge Function senza includere coordinate o token nei log.
+- the percentage of BestTime venues with an observation that is really live;
+- the p95 age of the cache and the success of the job every 20 minutes;
+- heat map coverage only with at least 5 distinct sessions per cell;
+- the error of the forecasts against later observations (MAE, bias, coverage);
+- the MAE of the historical baseline against the MAE of the weather-adjusted forecast, separately by category, horizon and weather condition;
+- client and Edge Function errors, without coordinates or tokens in the logs.
 
-Non aumentare il limite oltre 100 venue finché l'audit non dimostra copertura, accuratezza e costo sostenibili.
+Do not raise the limit above 100 venues until the audit shows sustainable coverage, accuracy and cost.
 
-## 4. Privacy e sicurezza sociale
+## 4. Privacy and social safety
 
-Prima della beta pubblica pubblicare una privacy policy raggiungibile dall'app e documentare:
+Before the public beta, publish a privacy policy that can be reached from the app and document:
 
-- finalità, base giuridica, retention e contatto privacy per la geolocalizzazione;
-- opt-in foreground, revoca immediata e cancellazione dei dati nei tempi dichiarati;
-- moderazione di `user_reports`, blocchi utente e tempi di risposta;
-- test delle policy RLS con due account reali: follow, chat, blocco e report.
+- purpose, legal basis, retention and privacy contact for geolocation;
+- foreground opt-in, immediate withdrawal and deletion of the data within the declared times;
+- moderation of `user_reports`, user blocks and response times;
+- tests of the RLS policies with two real accounts: follow, chat, block and report.
 
-## 5. Quality gate di build
+## 5. Build quality gate
 
-Eseguire localmente prima di ogni build:
+Run locally before every build:
 
 ```sh
 npx tsc --noEmit
@@ -69,11 +66,12 @@ npm run test:backend
 npx expo export --platform ios --output-dir /tmp/live-city-ios-export
 ```
 
-Poi verificare il flusso su dispositivo fisico: consenso posizione, revoca, mappa con cluster, schermata Trasparenza dati, login magic link, follow reciproco, chat e blocco.
+Then check the flow on a physical device: location consent, withdrawal, map with clusters, data transparency screen, magic link login, mutual follow, chat and
+block.
 
 ## 6. Rollout
 
-1. Beta interna con provider BestTime disabilitato e telemetria opt-in.
-2. Beta limitata a Milano con BestTime sulle venue prioritarie.
-3. Monitoraggio giornaliero di dati, privacy e costi.
-4. Estensione controllata solo dopo metriche stabili per almeno una settimana.
+1. Internal beta with the BestTime provider disabled and opt-in telemetry.
+2. Beta limited to Milan, with BestTime on the priority venues.
+3. Daily monitoring of data, privacy and costs.
+4. Controlled extension only after metrics have been stable for at least a week.

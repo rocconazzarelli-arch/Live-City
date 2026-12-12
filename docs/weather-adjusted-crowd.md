@@ -1,79 +1,68 @@
-# LIVE CITY — previsioni crowd corrette dal meteo
+# LIVE CITY: crowd forecasts corrected by the weather
 
-## Principio
+## Principle
 
-Il meteo non misura persone. LIVE CITY lo usa esclusivamente per correggere la
-baseline storica di un luogo nelle prossime tre ore:
+Weather does not measure people. LIVE CITY uses it only to correct the historical baseline of a place over the next three hours:
 
 ```text
-previsione = baseline luogo/giorno/ora + correzione meteo appresa
+forecast = place/weekday/hour baseline + learned weather correction
 ```
 
-BestTime Live, telemetria aggregata e transazioni Mastercard continuano a
-contribuire alla lettura corrente con la propria provenienza. Il forecast
-meteo non modifica quella lettura e non la rende “live”.
+BestTime Live, aggregated telemetry and Mastercard transactions keep contributing to the current reading with their own provenance. The weather
+forecast does not change that reading and does not make it "live".
 
-## Feature
+## Features
 
-Le osservazioni Open-Meteo vengono trasformate in condizioni interpretabili:
+Open-Meteo observations are turned into conditions that can be interpreted:
 
-- pioggia e pioggia intensa;
-- caldo o freddo percepito;
-- vento forte;
-- meteo favorevole per attività esterne.
+- rain and heavy rain;
+- perceived heat or cold;
+- strong wind;
+- weather favourable to outdoor activities.
 
-Gli effetti cold-start sono diversi per `outdoor`, `aperitivo`, `food`,
-`nightlife` e `culture`. Sono limitati tra -25 e +15 punti per evitare che il
-meteo domini la baseline.
+The cold-start effects differ for `outdoor`, `aperitivo`, `food`, `nightlife` and `culture`. They are limited between -25 and +15 points, so that the
+weather does not dominate the baseline.
 
-## Apprendimento gerarchico
+## Hierarchical learning
 
-Ogni notte `refresh_weather_crowd_profiles()` confronta il Crowd Score
-osservato con la baseline dello stesso luogo, giorno della settimana e ora.
-Usa soltanto righe non-fallback con BestTime Live o telemetria LIVE CITY;
-eventi dichiarati e previsioni non diventano target di training.
+Every night `refresh_weather_crowd_profiles()` compares the observed Crowd Score with the baseline of the same place, weekday and hour. It uses only
+non-fallback rows with BestTime Live or LIVE CITY telemetry; declared events and forecasts never become training targets.
 
-Ordine di preferenza:
+Order of preference:
 
-1. profilo del luogo: almeno 30 finestre e 7 giorni;
-2. profilo della categoria: almeno 60 finestre e 10 giorni;
-3. prior cold-start conservativo.
+1. profile of the place: at least 30 windows and 7 days;
+2. profile of the category: at least 60 windows and 10 days;
+3. conservative cold-start prior.
 
-Un singolo effetto meteo viene appreso solo con almeno 8 campioni distribuiti
-su 3 giorni. I coefficienti giovani sono ridotti verso il prior, così una
-settimana anomala non può invertire improvvisamente il modello.
+A single weather effect is learned only with at least 8 samples over 3 days. Young coefficients are shrunk towards the prior, so that one anomalous week
+cannot suddenly reverse the model.
 
-## Contratto API
+## API contract
 
-Ogni elemento `crowdForecast` restituito da `places-read` include:
+Every `crowdForecast` item returned by `places-read` includes:
 
-- `score`: previsione finale;
-- `baselineScore`: previsione storica prima del meteo;
-- `weatherAdjustment`: punti aggiunti o sottratti;
-- `weatherSummary`: spiegazione breve;
-- `weatherModel`: `learned_place`, `learned_category`, `cold_start` o `neutral`;
-- `weatherDataKind`: provenienza forecast/analysis/reanalysis;
-- `sampleCount` e `distinctDays`: evidenza della baseline.
+- `score`: final forecast;
+- `baselineScore`: historical forecast before the weather;
+- `weatherAdjustment`: points added or subtracted;
+- `weatherSummary`: short explanation;
+- `weatherModel`: `learned_place`, `learned_category`, `cold_start` or `neutral`;
+- `weatherDataKind`: forecast/analysis/reanalysis provenance;
+- `sampleCount` and `distinctDays`: evidence behind the baseline.
 
-La confidenza viene ridotta quando la correzione usa il cold start e cresce
-solo con profili appresi e baseline sufficientemente mature.
+Confidence is reduced when the correction uses the cold start, and grows only with learned profiles and a mature enough baseline.
 
-## Operatività
+## Operations
 
-1. Eseguire le migrazioni fino alla `202610270016`.
-2. Pubblicare `weather-ingest`, `crowd-pipeline-refresh`,
-   `crowd-engine-refresh`, `places-read` e `app-health`.
-3. Caricare il meteo recente e, se consentito dal piano Open-Meteo, il backfill
-   descritto in `feature-history-v1.md`.
-4. Eseguire una prima volta:
+1. Run the migrations up to `202610270016`.
+2. Publish `weather-ingest`, `crowd-pipeline-refresh`, `crowd-engine-refresh`, `places-read` and `app-health`.
+3. Load the recent weather and, if the Open-Meteo plan allows it, the backfill described in `feature-history-v1.md`.
+4. Run once:
 
    ```sql
    select public.refresh_crowd_historical_slots();
    select public.refresh_weather_crowd_profiles();
    ```
 
-5. Verificare `app-health.weather` e confrontare con backtest temporali la MAE
-   del modello corretto rispetto alla sola baseline.
+5. Check `app-health.weather` and compare, with backtests over time, the MAE of the corrected model against the baseline alone.
 
-Il profilo cold-start rende subito visibile il comportamento, ma una
-correzione viene considerata appresa soltanto dopo le soglie indicate sopra.
+The cold-start profile makes the behaviour visible right away, but a correction counts as learned only after the thresholds given above.

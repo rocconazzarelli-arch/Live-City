@@ -1,53 +1,53 @@
+<a href="https://rocconazzarelli-arch.github.io/live-city-app/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rocconazzarelli-arch/live-city-app/main/docs/cover-dark.webp"><img src="https://raw.githubusercontent.com/rocconazzarelli-arch/live-city-app/main/docs/cover-light.webp" alt="A 3D map of Milan over a whole day: the crowded areas glow and fade as the hours pass" width="100%"></picture></a>
+
 # LIVE CITY
 
-LIVE CITY è un’app Expo/React Native per esplorare luoghi, eventi e livelli di
-affollamento a Milano. Il progetto mantiene due strategie di crowd estimation
-separate e confrontabili:
+An Expo / React Native app to explore places, events and crowd levels in Milan.
 
-- **BestTime**: provider esterno, telemetria aggregata e storico osservato;
-- **Mastercard transaction proxy**: conteggi aggregati e consentiti per locale,
-  normalizzati sullo storico dello stesso esercente e mai presentati come
-  conteggio di persone (vedi `docs/mastercard-transaction-crowd.md`);
-- **Hybrid**: telemetria LIVE CITY, mobilità programmata, eventi e storico,
-  senza dipendere da BestTime.
-- **Weather-aware forecast**: la baseline osservata delle prossime tre ore è
-  corretta dal meteo previsto con coefficienti gerarchici luogo/categoria; il
-  meteo non viene mai presentato come osservazione di persone.
+**[Try the web demo](https://rocconazzarelli-arch.github.io/live-city-app/)**: it runs the crowd engine of this repository on simulated data. The
+animation above comes from the same simulation.
 
-La provenienza del dato è parte del prodotto: una stima o un segnale di
-mobilità non vengono mai presentati come presenza live verificata.
+The project keeps its crowd estimation strategies separate, so that they can be compared:
+
+- **BestTime**: external provider, aggregated telemetry and observed history.
+- **Mastercard transaction proxy**: aggregated, consented counts per venue, normalised on the history of the same merchant
+  and never presented as a count of people (see [`docs/mastercard-transaction-crowd.md`](docs/mastercard-transaction-crowd.md)).
+- **Hybrid**: LIVE CITY telemetry, scheduled mobility, events and history, with no dependency on BestTime.
+- **Weather-aware forecast**: the observed baseline of the next three hours is corrected by the weather forecast, with
+  hierarchical place/category coefficients. Weather is never presented as an observation of people.
+
+Where the data comes from is part of the product: an estimate or a mobility signal is never presented as verified live
+presence. The interface of the app is in Italian.
 
 ## Stack
 
-- Expo SDK 57, React Native 0.86 e Expo Router;
-- TypeScript in modalità strict;
-- `react-native-maps` per mappa, marker e superfici di calore;
-- Supabase Postgres, RLS ed Edge Functions;
-- Deno per i test del Crowd Engine.
+- Expo SDK 57, React Native 0.86 and Expo Router
+- TypeScript in strict mode
+- `react-native-maps` for the map, the markers and the heat surfaces
+- Supabase Postgres, RLS and Edge Functions
+- Deno for the Crowd Engine tests
 
-## Struttura del repository
+## Repository layout
 
 ```text
-src/app/                 route e schermate Expo Router
-src/components/          componenti condivisi e navigazione
-src/features/            codice specifico di una funzionalità
-src/lib/                 client e integrazioni condivise
-supabase/functions/      Edge Functions, una directory per endpoint/job
-supabase/migrations/     schema SQL versionato e policy RLS
-tests/                   test deterministici del Crowd Engine
-docs/                    architettura, privacy e runbook operativi
-assets/                  icone e splash screen versionati
+src/app/                 Expo Router routes and screens
+src/components/          shared components and navigation
+src/features/            code specific to one feature
+src/lib/                 shared clients and integrations
+supabase/functions/      Edge Functions, one folder per endpoint or job
+supabase/migrations/     versioned SQL schema and RLS policies
+tests/                   deterministic tests of the Crowd Engine
+docs/                    architecture, privacy and operational runbooks
+assets/                  versioned icons and splash screen
 ```
 
-Le responsabilità principali sono documentate in
-[`docs/architecture.md`](docs/architecture.md). Le regole di collaborazione
-sono in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+The main responsibilities are described in [`docs/architecture.md`](docs/architecture.md), the rules for working together in
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## Configurazione locale
+## Local setup
 
-Expo SDK 57 richiede Node.js 22.13 o successivo. Clonare il repository in un
-percorso **senza spazi**: alcuni script nativi Xcode/CocoaPods non gestiscono
-correttamente directory come `SECRET PROJECT/live-city code`.
+Expo SDK 57 needs Node.js 22.13 or later. Clone the repository in a path **without spaces**: some native Xcode and CocoaPods
+scripts do not handle them correctly.
 
 ```bash
 git clone https://github.com/rocconazzarelli-arch/live-city.git live-city
@@ -56,7 +56,7 @@ npm ci
 cp .env.example .env
 ```
 
-Configurare in `.env` soltanto valori pubblici destinati al client:
+In `.env`, set only public values meant for the client:
 
 ```dotenv
 EXPO_PUBLIC_FSQ_API_KEY=...
@@ -64,68 +64,61 @@ EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
 EXPO_PUBLIC_ENABLE_DEMO_HEATMAP=false
 ```
 
-Qualunque variabile `EXPO_PUBLIC_*` viene inclusa nel bundle. Chiavi private
-BestTime, service-role Supabase e segreti dei job devono restare nei secret
-Supabase, mai nel client o nel repository.
+Every `EXPO_PUBLIC_*` variable ends up in the bundle. BestTime private keys, the Supabase service role and job
+secrets must stay in the Supabase secrets, never in the client or in the repository.
 
-## Avvio
+## Run
 
-Per una verifica rapida con Expo Go:
+For a quick check with Expo Go:
 
 ```bash
 npx expo start --go --lan
 ```
 
-Per funzionalità native e test su dispositivo usare una development build:
+For native features and tests on a device, use a development build:
 
 ```bash
 npm run ios
 npm run android
 ```
 
-La heatmap dimostrativa è disattivata per default e non può essere inclusa in
-una build di produzione. Per abilitarla localmente impostare
-`EXPO_PUBLIC_ENABLE_DEMO_HEATMAP=true`; l’interfaccia la etichetta sempre come
-**SIMULAZIONE — dati non reali**.
+The demo heat map is off by default and cannot be included in a production build. To turn it on locally, set
+`EXPO_PUBLIC_ENABLE_DEMO_HEATMAP=true`. The interface always labels it **SIMULAZIONE — dati non reali** (simulation, not
+real data).
 
-## Controlli prima di una pull request
+## Checks before a pull request
 
 ```bash
 npm run check
 ```
 
-Il comando esegue TypeScript, ESLint e i test Deno del Crowd Engine. Per una
-verifica aggiuntiva del bundle:
+It runs TypeScript, ESLint and the Deno tests of the Crowd Engine. To check the bundle as well:
 
 ```bash
 npx expo export --platform ios --output-dir /tmp/live-city-ios-export
 ```
 
-## Backend e dati
+## Backend and data
 
-Le migrazioni vanno applicate nell’ordine del timestamp e non devono essere
-modificate dopo la pubblicazione. Il deploy è descritto nel
-[`runbook di rilascio`](docs/production-rollout.md).
+Migrations are applied in timestamp order and must not be changed after they are published. Deployment is described in the
+[release runbook](docs/production-rollout.md).
 
-Documentazione di riferimento:
+Reference documents:
 
-- [`Crowd Engine V1`](docs/crowd-engine-v1.md)
-- [`Strategia Hybrid`](docs/hybrid-crowd-strategy.md)
-- [`Storico feature e meteo`](docs/feature-history-v1.md)
-- [`Previsioni crowd corrette dal meteo`](docs/weather-adjusted-crowd.md)
-- [`Architettura heatmap e geolocalizzazione`](docs/location-heatmap-architecture.md)
-- [`Readiness private beta`](docs/private-beta.md)
+- [Crowd Engine V1](docs/crowd-engine-v1.md)
+- [Hybrid strategy](docs/hybrid-crowd-strategy.md)
+- [Feature history and weather](docs/feature-history-v1.md)
+- [Weather-adjusted crowd forecasts](docs/weather-adjusted-crowd.md)
+- [Heat map and geolocation architecture](docs/location-heatmap-architecture.md)
+- [Private beta readiness](docs/private-beta.md)
 
-## Stato dei dati
+## Data states
 
-- **Live verificato**: osservazione provider esplicitamente live oppure cella
-  telemetrica k-anonima e fresca.
-- **Previsione**: storico, eventi o proxy di mobilità, sempre identificati come
-  tali.
-- **Non disponibile**: nessun valore numerico inventato; i marker restano
-  neutri.
-- **Demo**: dataset locale separato, abilitabile solo in sviluppo.
+- **Verified live**: a provider observation explicitly marked live, or a fresh k-anonymous telemetry cell.
+- **Forecast**: history, events or mobility proxies, always identified as such.
+- **Not available**: no invented number; markers stay neutral.
+- **Demo**: a separate local dataset that can be enabled only in development.
 
-## Licenza
+## Licence
 
-Vedere [`LICENSE`](LICENSE).
+See [`LICENSE`](LICENSE).
