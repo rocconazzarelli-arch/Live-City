@@ -6,7 +6,6 @@ import {
   TabTriggerSlotProps,
   TabListProps,
 } from 'expo-router/ui';
-import type { Href } from 'expo-router';
 import { Pressable, View, StyleSheet } from 'react-native';
 
 import { ExternalLink } from './external-link';
@@ -23,15 +22,6 @@ export default function AppTabs() {
         <CustomTabList>
           <TabTrigger name="home" href="/" asChild>
             <TabButton>Home</TabButton>
-          </TabTrigger>
-          <TabTrigger name="explore" href="/explore" asChild>
-            <TabButton>Explore</TabButton>
-          </TabTrigger>
-          <TabTrigger name="hybrid" href={'/hybrid' as Href} asChild>
-            <TabButton>Hybrid</TabButton>
-          </TabTrigger>
-          <TabTrigger name="social" href={'/social' as Href} asChild>
-            <TabButton>Amici</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>
