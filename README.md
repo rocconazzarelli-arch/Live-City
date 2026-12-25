@@ -1,10 +1,10 @@
-<a href="https://rocconazzarelli-arch.github.io/live-city-app/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rocconazzarelli-arch/live-city-app/main/docs/cover-dark.webp"><img src="https://raw.githubusercontent.com/rocconazzarelli-arch/live-city-app/main/docs/cover-light.webp" alt="A 3D map of Milan over a whole day: the crowded areas glow and fade as the hours pass" width="100%"></picture></a>
+<a href="https://rocconazzarelli-arch.github.io/Live-City/"><picture><source media="(prefers-color-scheme: dark)" srcset="demo/docs/cover-dark.webp"><img src="demo/docs/cover-light.webp" alt="A 3D map of Milan over a whole day: the crowded areas glow and fade as the hours pass" width="100%"></picture></a>
 
 # LIVE CITY
 
 An Expo / React Native app to explore places, events and crowd levels in Milan.
 
-**[Try the web demo](https://rocconazzarelli-arch.github.io/live-city-app/)**: it runs the crowd engine of this repository on simulated data. The
+**[Try the web demo](https://rocconazzarelli-arch.github.io/Live-City/)**: it runs the crowd engine of this repository on simulated data. The
 animation above comes from the same simulation.
 
 The project keeps its crowd estimation strategies separate, so that they can be compared:
@@ -18,6 +18,12 @@ The project keeps its crowd estimation strategies separate, so that they can be 
 
 Where the data comes from is part of the product: an estimate or a mobility signal is never presented as verified live
 presence. The interface of the app is in Italian.
+
+## How the crowd map is built
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="demo/docs/how-dark.svg"><img src="demo/docs/how-light.svg" alt="Four places of Milan with their crowd over the day; at 19:00 each spreads its crowd on a grid, the grid is smoothed and coloured, then the hours pass and the busy areas move across the city" width="100%"></picture>
+
+The crowd in this animation is simulated, as in the [web demo](demo/README.md).
 
 ## Stack
 
@@ -39,6 +45,7 @@ supabase/migrations/     versioned SQL schema and RLS policies
 tests/                   deterministic tests of the Crowd Engine
 docs/                    architecture, privacy and operational runbooks
 assets/                  versioned icons and splash screen
+demo/                    web demo, published with GitHub Pages
 ```
 
 The main responsibilities are described in [`docs/architecture.md`](docs/architecture.md), the rules for working together in
