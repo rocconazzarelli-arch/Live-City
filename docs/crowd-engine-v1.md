@@ -1,8 +1,8 @@
-# Crowd Engine V2 — osservazioni e storico
+# Crowd Engine V2: observations and history
 
 ## Scope
 
-Il motore usa il dato BestTime live fresco o la telemetria LIVE CITY aggregata come valore corrente. Quando nessuno dei due è disponibile, può produrre una previsione soltanto dallo storico di osservazioni reali dello stesso luogo, nella stessa ora e giorno locale. Non esiste più un profilo fisso per categoria.
+The engine uses fresh BestTime live data or aggregated LIVE CITY telemetry as the current value. When neither is available, it can produce a forecast only from the history of real observations of the same place, at the same local hour and weekday. There is no longer a fixed profile per category.
 
 The remote schema inspected on 22 September 2026 contained 101 places, 42 mapping rows, 19 cache rows, one event, and empty `crowd_signals`/`crowd_estimates` tables. The migration therefore completes the existing prototype tables in place and retains their legacy columns.
 
@@ -10,21 +10,21 @@ The remote schema inspected on 22 September 2026 contained 101 places, 42 mappin
 
 For each place:
 
-1. Se il cached BestTime è finito, disponibile e fresco, è il segnale live principale. Una riga scaduta pesa meno e viene scartata dopo 24 ore. `999`, null, chiuso o valori invalidi vengono ignorati.
-2. La telemetria opt-in contribuisce solo sopra 5 sessioni aggregate e nella finestra di freschezza.
-3. Senza segnale live, `crowd_historical_slots` fornisce una previsione solo con almeno 12 osservazioni reali in 3 giorni, per il medesimo luogo/ora/giorno Europe/Rome.
-4. Un evento aggiunge un boost prudente. La stima combina i segnali disponibili, senza mai generare un valore da un profilo generico.
+1. If the cached BestTime value is finite, available and fresh, it is the main live signal. An expired row weighs less and is discarded after 24 hours. `999`, null, closed or invalid values are ignored.
+2. Opt-in telemetry contributes only above 5 aggregated sessions and within the freshness window.
+3. Without a live signal, `crowd_historical_slots` provides a forecast only with at least 12 real observations over 3 days, for the same place, hour and weekday (Europe/Rome).
+4. An event adds a cautious boost. The estimate combines the available signals and never generates a value from a generic profile.
 5. Derive activity: `low < 25`, `medium < 50`, `high < 75`, otherwise `very_high`.
 6. Compare with the previous estimate: `up` at `+8` or more, `down` at `-8` or less, otherwise `stable`.
 
-Una previsione storica è marcata `metadata.isFallback = true`; se non c'è né live né storico idoneo, è marcata `metadata.isUnavailable = true` e il client restituisce “Dato non disponibile”. Ogni stima registra contributi e versione formula. Le stime scadono dopo 30 minuti.
+A historical forecast is marked `metadata.isFallback = true`. If there is neither live data nor suitable history, it is marked `metadata.isUnavailable = true` and the client shows `Dato non disponibile` (data not available). Every estimate records its contributions and the version of the formula. Estimates expire after 30 minutes.
 
-## Provenienza verificabile
+## Verifiable provenance
 
-- La tabella cache conserva `observation_mode`: solo `live` viene trasformato in un segnale BestTime corrente.
-- `forecast` e `unknown` vengono esclusi sia dal motore sia dal fallback dell'API pubblica. Le righe cache preesistenti partono da `unknown`.
-- L'adapter `crowd-refresh` deve scrivere `observation_mode = 'live'` soltanto dopo una risposta riuscita dall'endpoint BestTime Live; una risposta forecast deve scrivere `forecast` o essere ignorata.
-- Le tabelle `crowd_historical_slots` sono alimentate unicamente da segnali `observed` BestTime Live e telemetria LIVE CITY aggregata, deduplicati per sorgente e timestamp. Non ricevono previsioni o eventi.
+- The cache table stores `observation_mode`: only `live` becomes a current BestTime signal.
+- `forecast` and `unknown` are excluded both from the engine and from the fallback of the public API. Existing cache rows start as `unknown`.
+- The `crowd-refresh` adapter must write `observation_mode = 'live'` only after a successful response from the BestTime Live endpoint. A forecast response must write `forecast` or be ignored.
+- The `crowd_historical_slots` tables are fed only by `observed` BestTime Live signals and aggregated LIVE CITY telemetry, deduplicated by source and timestamp. They receive no forecasts and no events.
 
 ## Failure behaviour
 
@@ -47,7 +47,7 @@ Una previsione storica è marcata `metadata.isFallback = true`; se non c'è né 
 - `crowdDataState` (`fresh`, `stale`, `fallback`, `unavailable`)
 - `signalCount`
 
-During rollout, only a usable `observation_mode = 'live'` row from `venue_crowd_cache` can be used if no engine estimate exists. The iPhone UI translates technical provenance into only `Dato live`, `Stima`, or `Dato non disponibile`.
+During rollout, only a usable `observation_mode = 'live'` row from `venue_crowd_cache` can be used if no engine estimate exists. The iPhone UI translates technical provenance into only `Dato live` (live data), `Stima` (estimate), or `Dato non disponibile` (not available).
 
 ## Deployment order
 

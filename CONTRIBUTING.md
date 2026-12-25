@@ -1,53 +1,46 @@
-# Contribuire a LIVE CITY
+# Contributing to LIVE CITY
 
-## Workflow Git
+## Git workflow
 
-1. Aggiornare `main` e creare un branch breve: `feature/...`, `fix/...` o
-   `docs/...`.
-2. Tenere ogni commit focalizzato e descriverlo con un verbo all’imperativo.
-3. Non lavorare direttamente su `main` quando la modifica richiede review.
-4. Aprire una pull request spiegando comportamento, fonti dati, test e impatto
-   privacy.
-5. Eseguire `npm run check` prima del push.
+1. Update `main` and create a short branch: `feature/...`, `fix/...` or `docs/...`.
+2. Keep every commit focused and describe it with a verb in the imperative.
+3. Do not work directly on `main` when the change needs a review.
+4. Open a pull request explaining behaviour, data sources, tests and privacy impact.
+5. Run `npm run check` before pushing.
 
-Non includere mai `.env`, token, dump del database, coordinate individuali,
-cartelle native generate (`ios/`, `android/`) o output sotto `tmp/`.
+Never include `.env`, tokens, database dumps, individual coordinates, generated native folders (`ios/`, `android/`) or
+output under `tmp/`.
 
-## Convenzioni del codice
+## Code conventions
 
-- TypeScript strict; evitare `any` salvo confini esterni validati.
-- Componenti e tipi in `PascalCase`, funzioni e variabili in `camelCase`,
-  costanti globali in `SCREAMING_SNAKE_CASE`.
-- Le route restano sottili; logica e dataset riutilizzabili vanno in
-  `src/features` o `src/lib`.
-- Ogni chiamata remota deve gestire timeout/errore senza mostrare overlay
-  tecnici all’utente.
-- Un valore crowd deve portare con sé fonte, timestamp, freshness, confidence e
-  stato (`fresh`, `stale`, `fallback`, `unavailable`).
-- Non usare categoria, colore o dimensione del marker per inventare crowdness.
+- Strict TypeScript; avoid `any` except at validated external boundaries.
+- Components and types in `PascalCase`, functions and variables in `camelCase`, global constants in
+  `SCREAMING_SNAKE_CASE`.
+- Routes stay thin; reusable logic and datasets go in `src/features` or `src/lib`.
+- Every remote call must handle timeouts and errors without showing technical overlays to the user.
+- A crowd value must carry its source, timestamp, freshness, confidence and state (`fresh`, `stale`, `fallback`,
+  `unavailable`).
+- Do not use the category, the colour or the size of a marker to invent crowdness.
 
-## Database e Edge Functions
+## Database and Edge Functions
 
-- Creare una nuova migrazione per ogni modifica; non riscrivere migrazioni già
-  applicate.
-- Applicare RLS a ogni tabella leggibile dal client.
-- Usare la service-role solo nelle Edge Functions e mai nel bundle Expo.
-- Job non pubblici devono verificare il relativo secret prima di elaborare.
-- Loggare identificatori tecnici e metriche aggregate, non coordinate precise o
-  token.
+- Create a new migration for every change; do not rewrite migrations already applied.
+- Apply RLS to every table the client can read.
+- Use the service role only in Edge Functions, never in the Expo bundle.
+- Jobs that are not public must verify their secret before doing any work.
+- Log technical identifiers and aggregated metrics, not precise coordinates or tokens.
 
-## Privacy e provenienza
+## Privacy and provenance
 
-Le modifiche a telemetria e geolocalizzazione devono preservare opt-in,
-quantizzazione locale, soglia k-anonima e retention documentata. Demo,
-previsioni, mobilità programmata e partecipanti dichiarati non sono foot
-traffic live e devono essere etichettati distintamente nell’API e nella UI.
+Changes to telemetry and geolocation must preserve the opt-in, the local quantisation, the k-anonymity threshold and the
+documented retention. Demo data, forecasts, scheduled mobility and declared participants are not live foot traffic, and
+must be labelled distinctly in the API and in the UI.
 
-## Checklist pull request
+## Pull request checklist
 
-- [ ] `npm run check` è verde.
-- [ ] Nessun segreto o artefatto locale è incluso.
-- [ ] Migrazioni e nuove variabili sono documentate.
-- [ ] Stati vuoti, errori e dati scaduti sono gestiti.
-- [ ] La provenienza dei dati è visibile e corretta.
-- [ ] L’impatto privacy è stato valutato.
+- [ ] `npm run check` is green.
+- [ ] No secret or local artefact is included.
+- [ ] Migrations and new variables are documented.
+- [ ] Empty states, errors and expired data are handled.
+- [ ] The provenance of the data is visible and correct.
+- [ ] The privacy impact has been assessed.
