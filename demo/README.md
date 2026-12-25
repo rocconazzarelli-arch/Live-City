@@ -1,4 +1,4 @@
-<a href="https://rocconazzarelli-arch.github.io/Live-City/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.webp"><img src="docs/cover-light.webp" alt="A 3D map of Milan over a whole day: the crowded areas glow and fade as the hours pass" width="100%"></picture></a>
+<a href="https://rocconazzarelli-arch.github.io/Live-City/"><img src="docs/cover.webp" alt="A 3D map of Milan over a whole day: the crowded areas glow and fade as the hours pass" width="100%"></a>
 
 # Live City, the web demo
 
@@ -22,7 +22,7 @@ A 3D map of Milan that shows where people gather, hour by hour.
 
 ## How it works
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/how-dark.svg"><img src="docs/how-light.svg" alt="Four places of Milan with their crowd over the day; at 19:00 each spreads its crowd on a grid, the grid is smoothed and coloured, then the hours pass and the busy areas move across the city" width="100%"></picture>
+<img src="docs/film.svg" alt="Four places of Milan have their own rhythm over the day. The crowd of a place spreads around it like a hill; adding all the hills gives a landscape over the city; seen from above it becomes a map of busy zones that changes with the hours. The crowd is simulated" width="100%">
 
 - **The crowd comes from the real app.** The demo runs the same engine as the [iPhone app](../README.md) in this repository,
   compiled for the browser. It runs in a Web Worker, so the map stays smooth while the next hour is computed.

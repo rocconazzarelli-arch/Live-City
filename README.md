@@ -1,4 +1,4 @@
-<a href="https://rocconazzarelli-arch.github.io/Live-City/"><picture><source media="(prefers-color-scheme: dark)" srcset="demo/docs/cover-dark.webp"><img src="demo/docs/cover-light.webp" alt="A 3D map of Milan over a whole day: the crowded areas glow and fade as the hours pass" width="100%"></picture></a>
+<a href="https://rocconazzarelli-arch.github.io/Live-City/"><img src="demo/docs/cover.webp" alt="A 3D map of Milan over a whole day: the crowded areas glow and fade as the hours pass" width="100%"></a>
 
 # LIVE CITY
 
@@ -21,7 +21,7 @@ presence. The interface of the app is in Italian.
 
 ## How the crowd map is built
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="demo/docs/how-dark.svg"><img src="demo/docs/how-light.svg" alt="Four places of Milan with their crowd over the day; at 19:00 each spreads its crowd on a grid, the grid is smoothed and coloured, then the hours pass and the busy areas move across the city" width="100%"></picture>
+<img src="demo/docs/film.svg" alt="Four places of Milan have their own rhythm over the day. The crowd of a place spreads around it like a hill; adding all the hills gives a landscape over the city; seen from above it becomes a map of busy zones that changes with the hours. The crowd is simulated" width="100%">
 
 The crowd in this animation is simulated, as in the [web demo](demo/README.md).
 
